@@ -1,13 +1,10 @@
-using System;
 using System.Collections;
-using System.IO;
 using BepInEx;
 using BepInEx.Logging;
 using EFT;
 using EFT.Hideout;
 using HarmonyLib;
 using UnityEngine;
-using UnityEngine.Networking;
 using UnityEngine.SceneManagement;
 
 namespace GoingDark.Client
@@ -18,17 +15,14 @@ namespace GoingDark.Client
     {
         public const string PluginGuid = "com.senze.goingdark";
         public const string PluginName = "Senze - Going Dark";
-        public const string PluginVersion = "1.0.1";
+        public const string PluginVersion = "1.1.0";
 
         internal static ManualLogSource Log { get; private set; }
 
         private BlackoutController _blackoutController;
         private BotBlackoutController _botBlackoutController;
-        private AudioClip _blackoutSound;
         private AudioClip _hideoutGeneratorSound;
         private AudioSource _blackoutAudioSource;
-        private UnityWebRequest _blackoutSoundRequest;
-        private string _blackoutSoundPath;
         private Harmony _harmony;
 
         private void Awake()
@@ -36,9 +30,6 @@ namespace GoingDark.Client
             Log = Logger;
             Settings.Bind(Config);
 
-            _blackoutSoundPath = Path.Combine(
-                Path.GetDirectoryName(typeof(Plugin).Assembly.Location),
-                "blackout.wav");
             StartCoroutine(LoadHideoutGeneratorSound());
 
             _blackoutController = new BlackoutController(Logger, PlayBlackoutSound);
@@ -63,7 +54,6 @@ namespace GoingDark.Client
             SceneManager.sceneLoaded -= OnSceneLoaded;
             _blackoutController.Reset();
             _botBlackoutController.Reset();
-            ReleaseBlackoutSound();
             _hideoutGeneratorSound = null;
             if (_blackoutAudioSource != null)
             {
@@ -81,26 +71,13 @@ namespace GoingDark.Client
 
         private void PlayBlackoutSound()
         {
-            if (!Settings.PlayEventSound.Value)
+            var volume = Settings.EventSoundVolume.Value;
+            if (volume <= 0f || _hideoutGeneratorSound == null)
             {
                 return;
             }
 
-            if (Settings.EventSound.Value == BlackoutSoundMode.HideoutGenerator)
-            {
-                if (_hideoutGeneratorSound != null)
-                {
-                    StartCoroutine(PlayBlackoutClip(
-                        _hideoutGeneratorSound,
-                        "Hideout generator"));
-                    return;
-                }
-
-                Logger.LogWarning(
-                    "Tarkov's generator shutdown sound is unavailable. Falling back to blackout.wav.");
-            }
-
-            StartCoroutine(LoadAndPlayCustomBlackoutSound());
+            StartCoroutine(PlayBlackoutClip(_hideoutGeneratorSound, volume));
         }
 
         private IEnumerator LoadHideoutGeneratorSound()
@@ -160,61 +137,11 @@ namespace GoingDark.Client
                 $"Loaded Tarkov generator shutdown sound '{_hideoutGeneratorSound.name}'.");
         }
 
-        private IEnumerator LoadAndPlayCustomBlackoutSound()
+        private IEnumerator PlayBlackoutClip(AudioClip clip, float volume)
         {
-            if (!File.Exists(_blackoutSoundPath))
+            if (clip.samples == 0)
             {
-                Logger.LogWarning(
-                    $"Mid-raid blackout sound was not played. File not found: {_blackoutSoundPath}");
-                yield break;
-            }
-
-            ReleaseBlackoutSound();
-            var soundUri = new Uri(_blackoutSoundPath).AbsoluteUri;
-            _blackoutSoundRequest = UnityWebRequestMultimedia.GetAudioClip(
-                soundUri,
-                AudioType.WAV);
-            var request = _blackoutSoundRequest;
-            var downloadHandler = request.downloadHandler as DownloadHandlerAudioClip;
-            if (downloadHandler != null)
-            {
-                downloadHandler.streamAudio = false;
-                downloadHandler.compressed = false;
-            }
-
-            yield return request.SendWebRequest();
-            if (request.result != UnityWebRequest.Result.Success)
-            {
-                Logger.LogWarning($"Could not load blackout.wav: {request.error}");
-                ReleaseBlackoutSound();
-                yield break;
-            }
-
-            _blackoutSound = DownloadHandlerAudioClip.GetContent(request);
-            if (_blackoutSound == null)
-            {
-                Logger.LogWarning("Could not load blackout.wav as an audio clip.");
-                ReleaseBlackoutSound();
-                yield break;
-            }
-
-            if (_blackoutSound.samples == 0)
-            {
-                Logger.LogWarning(
-                    "Mid-raid blackout sound was not played because the loaded clip has no samples.");
-                ReleaseBlackoutSound();
-                yield break;
-            }
-
-            yield return PlayBlackoutClip(_blackoutSound, "blackout.wav");
-            ReleaseBlackoutSound();
-        }
-
-        private IEnumerator PlayBlackoutClip(AudioClip clip, string soundName)
-        {
-            if (clip == null || clip.samples == 0)
-            {
-                Logger.LogWarning($"Blackout sound '{soundName}' has no audio samples.");
+                Logger.LogWarning("The Hideout generator shutdown sound has no audio samples.");
                 yield break;
             }
 
@@ -226,20 +153,18 @@ namespace GoingDark.Client
             PositionBlackoutAudioSource();
             _blackoutAudioSource.Stop();
             _blackoutAudioSource.clip = clip;
-            _blackoutAudioSource.volume = Settings.EventSoundVolume.Value;
+            _blackoutAudioSource.volume = volume;
             _blackoutAudioSource.Play();
 
             var soundLength = clip.length;
             Logger.LogInfo(
-                $"Started blackout sound '{soundName}' at volume " +
-                $"{Settings.EventSoundVolume.Value:0.00}; " +
+                $"Started the Hideout generator shutdown sound at volume {volume:0.00}; " +
                 $"samples={clip.samples}, spatial blend={_blackoutAudioSource.spatialBlend:0.00}, " +
                 $"listener volume={AudioListener.volume:0.00}, paused={AudioListener.pause}.");
 
             yield return null;
             if (_blackoutAudioSource == null)
             {
-                ReleaseBlackoutSound();
                 yield break;
             }
 
@@ -270,7 +195,6 @@ namespace GoingDark.Client
             _blackoutAudioSource.loop = false;
             _blackoutAudioSource.mute = false;
             _blackoutAudioSource.priority = 0;
-            _blackoutAudioSource.volume = Settings.EventSoundVolume.Value;
             _blackoutAudioSource.spatialBlend = 0.6f;
             _blackoutAudioSource.spread = 140f;
             _blackoutAudioSource.dopplerLevel = 0f;
@@ -300,22 +224,6 @@ namespace GoingDark.Client
                 + Vector3.up * 0.15f;
             _blackoutAudioSource.transform.position = listener.transform.position
                 + direction.normalized * 30f;
-        }
-
-        private void ReleaseBlackoutSound()
-        {
-            if (_blackoutAudioSource != null)
-            {
-                _blackoutAudioSource.Stop();
-                _blackoutAudioSource.clip = null;
-            }
-
-            _blackoutSound = null;
-            if (_blackoutSoundRequest != null)
-            {
-                _blackoutSoundRequest.Dispose();
-                _blackoutSoundRequest = null;
-            }
         }
     }
 }

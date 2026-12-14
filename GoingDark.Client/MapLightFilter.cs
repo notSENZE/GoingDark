@@ -26,11 +26,6 @@ namespace GoingDark.Client
                 return true;
             }
 
-            if (!Settings.PreserveExtractionLights.Value)
-            {
-                return false;
-            }
-
             if (component.GetComponentInParent<ExfiltrationPoint>() != null)
             {
                 return true;

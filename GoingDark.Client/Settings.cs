@@ -9,22 +9,13 @@ namespace GoingDark.Client
         MidRaidEvent
     }
 
-    internal enum BlackoutSoundMode
-    {
-        HideoutGenerator,
-        CustomFile
-    }
-
     internal static class Settings
     {
         internal static ConfigEntry<bool> Enabled;
-        internal static ConfigEntry<bool> NightBlackoutsOnly;
         internal static ConfigEntry<BlackoutMode> Mode;
         internal static ConfigEntry<int> EventChance;
         internal static ConfigEntry<float> EarliestEventMinute;
         internal static ConfigEntry<float> LatestEventMinute;
-        internal static ConfigEntry<bool> PlayEventSound;
-        internal static ConfigEntry<BlackoutSoundMode> EventSound;
         internal static ConfigEntry<float> EventSoundVolume;
         internal static ConfigEntry<bool> StreetsEnabled;
         internal static ConfigEntry<bool> GroundZeroEnabled;
@@ -37,9 +28,6 @@ namespace GoingDark.Client
         internal static ConfigEntry<bool> BotEquipmentResponseEnabled;
         internal static ConfigEntry<int> UnaidedBotVisionPercent;
         internal static ConfigEntry<int> UnaidedBotRecognitionPercent;
-        internal static ConfigEntry<bool> DisableUnmanagedSceneLights;
-        internal static ConfigEntry<bool> DisableEmissiveMapMaterials;
-        internal static ConfigEntry<bool> PreserveExtractionLights;
 
         internal static void Bind(ConfigFile config)
         {
@@ -49,17 +37,11 @@ namespace GoingDark.Client
                 true,
                 "Enable Going Dark in supported raids.");
 
-            NightBlackoutsOnly = config.Bind(
-                "1. General",
-                "Night Blackouts Only",
-                true,
-                "Only activate new blackouts between 20:00 and 06:00. Active blackouts last until the raid ends.");
-
             Mode = config.Bind(
                 "2. Events",
                 "Blackout Mode",
                 BlackoutMode.MidRaidEvent,
-                "Permanent starts every supported raid dark. RaidStartEvent rolls at raid start. MidRaidEvent rolls for a delayed blackout.");
+                "Blackouts can start between 20:00 and 06:00. Permanent always applies. RaidStartEvent rolls at a night raid start. MidRaidEvent rolls for a delayed blackout.");
 
             EventChance = config.Bind(
                 "2. Events",
@@ -72,9 +54,9 @@ namespace GoingDark.Client
             EarliestEventMinute = config.Bind(
                 "2. Events",
                 "Earliest Mid-Raid Minute",
-                5f,
+                7f,
                 new ConfigDescription(
-                    "Earliest raid minute at which a MidRaidEvent can trigger.",
+                    "Minimum delay in real minutes. The countdown starts at raid start or when night begins, whichever comes later.",
                     new AcceptableValueRange<float>(0f, 60f)));
 
             LatestEventMinute = config.Bind(
@@ -82,27 +64,15 @@ namespace GoingDark.Client
                 "Latest Mid-Raid Minute",
                 15f,
                 new ConfigDescription(
-                    "Latest raid minute at which a MidRaidEvent can trigger.",
+                    "Maximum delay in real minutes. The countdown starts at raid start or when night begins, whichever comes later.",
                     new AcceptableValueRange<float>(0f, 60f)));
-
-            PlayEventSound = config.Bind(
-                "2. Events",
-                "Play Mid-Raid Sound",
-                true,
-                "Play a sound when a blackout starts during the raid.");
-
-            EventSound = config.Bind(
-                "2. Events",
-                "Blackout Sound",
-                BlackoutSoundMode.HideoutGenerator,
-                "HideoutGenerator uses Tarkov's generator shutdown sound. CustomFile uses blackout.wav from the client mod folder.");
 
             EventSoundVolume = config.Bind(
                 "2. Events",
                 "Mid-Raid Sound Volume",
-                0.05f,
+                0.1f,
                 new ConfigDescription(
-                    "Volume of the blackout sound.",
+                    "Volume of the Hideout generator shutdown sound. Set to 0 to mute it.",
                     new AcceptableValueRange<float>(0f, 1f)));
 
             StreetsEnabled = config.Bind(
@@ -174,24 +144,6 @@ namespace GoingDark.Client
                 new ConfigDescription(
                     "Bot recognition speed without active night vision during a blackout.",
                     new AcceptableValueRange<int>(10, 100)));
-
-            DisableUnmanagedSceneLights = config.Bind(
-                "3. Blackout",
-                "Disable Unmanaged Scene Lights",
-                true,
-                "Also disable scene lights that are not connected to EFT's normal lamp controllers.");
-
-            DisableEmissiveMapMaterials = config.Bind(
-                "3. Blackout",
-                "Disable Emissive Map Materials",
-                true,
-                "Turn off powered emission on map signs, advertisements and other illuminated surfaces.");
-
-            PreserveExtractionLights = config.Bind(
-                "3. Blackout",
-                "Preserve Extraction Lights",
-                true,
-                "Keep lights that are attached to extraction points or clearly named extraction signals.");
         }
     }
 }

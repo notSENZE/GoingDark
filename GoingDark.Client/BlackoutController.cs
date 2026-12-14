@@ -134,9 +134,7 @@ namespace GoingDark.Client
             ProcessLightPreparationStep();
 
             var blackoutAllowed = Settings.Enabled.Value && IsEnabledMap(_locationId);
-            var activationTimeAllowed = _blackoutActive
-                || !Settings.NightBlackoutsOnly.Value
-                || IsNight(world.GameDateTime);
+            var activationTimeAllowed = _blackoutActive || IsNight(world.GameDateTime);
             if (!blackoutAllowed
                 || !_raidBlackoutSelected
                 || !_blackoutReady
@@ -199,8 +197,7 @@ namespace GoingDark.Client
                 return;
             }
 
-            if (Settings.DisableEmissiveMapMaterials.Value
-                && (_blackoutActive || _emissionPreparationStarted))
+            if (_blackoutActive || _emissionPreparationStarted)
             {
                 EnsureEmissionSweep();
                 var queuedRoots = 0;
@@ -300,7 +297,7 @@ namespace GoingDark.Client
             PlanRaidBlackout(world);
 
             if (_raidBlackoutSelected
-                && !CanActivateBlackout(world))
+                && !IsNight(world.GameDateTime))
             {
                 _useBatchedBlackout = true;
                 if (_raidMode == BlackoutMode.Permanent)
@@ -317,10 +314,7 @@ namespace GoingDark.Client
                 && Settings.Enabled.Value)
             {
                 RequestLightPreparation();
-                if (Settings.DisableEmissiveMapMaterials.Value)
-                {
-                    BeginEmissionPreparation();
-                }
+                BeginEmissionPreparation();
             }
         }
 
@@ -333,7 +327,6 @@ namespace GoingDark.Client
 
             _raidMode = Settings.Mode.Value;
             if (_raidMode == BlackoutMode.RaidStartEvent
-                && Settings.NightBlackoutsOnly.Value
                 && !IsNight(world.GameDateTime))
             {
                 var currentTime = world.GameDateTime?.Calculate();
@@ -386,7 +379,7 @@ namespace GoingDark.Client
             }
 
             _midRaidDelaySeconds = triggerMinute * 60f;
-            if (CanActivateBlackout(world))
+            if (IsNight(world.GameDateTime))
             {
                 _midRaidTimerStarted = true;
                 _midRaidTriggerSeconds = GetRaidElapsedSeconds() + _midRaidDelaySeconds;
@@ -407,7 +400,7 @@ namespace GoingDark.Client
 
             if (!_midRaidTimerStarted)
             {
-                if (!CanActivateBlackout(world))
+                if (!IsNight(world.GameDateTime))
                 {
                     return;
                 }
@@ -421,7 +414,7 @@ namespace GoingDark.Client
                     + $"delay={_midRaidDelaySeconds / 60f:F1} real minutes.");
             }
 
-            if (!CanActivateBlackout(world))
+            if (!IsNight(world.GameDateTime))
             {
                 return;
             }
@@ -594,11 +587,6 @@ namespace GoingDark.Client
             }
 
             return Math.Max(0f, Time.realtimeSinceStartup - _raidReadyRealtime);
-        }
-
-        private static bool CanActivateBlackout(GameWorld world)
-        {
-            return !Settings.NightBlackoutsOnly.Value || IsNight(world.GameDateTime);
         }
 
         private static bool IsNight(GameDateTime gameDateTime)
@@ -917,14 +905,8 @@ namespace GoingDark.Client
             var lampControllerMilliseconds = activationTimer.ElapsedMilliseconds;
             var newLampGroups = DisableLampGroups();
             var lampGroupMilliseconds = activationTimer.ElapsedMilliseconds;
-            var newSceneLights = 0;
-            var newCustomLights = 0;
-
-            if (Settings.DisableUnmanagedSceneLights.Value)
-            {
-                newSceneLights = DisableUnmanagedSceneLights();
-                newCustomLights = DisableUnmanagedCustomLights();
-            }
+            var newSceneLights = DisableUnmanagedSceneLights();
+            var newCustomLights = DisableUnmanagedCustomLights();
 
             var unmanagedLightMilliseconds = activationTimer.ElapsedMilliseconds;
             BeginEmissionSweep();
@@ -1069,16 +1051,6 @@ namespace GoingDark.Client
 
         private void BeginEmissionSweep()
         {
-            if (!Settings.DisableEmissiveMapMaterials.Value)
-            {
-                _emissionRenderers = null;
-                _rendererDiscoveryNodes = null;
-                _activeRendererDiscovery = null;
-                _emissionPreparationStarted = false;
-                _emissionPreparationComplete = false;
-                return;
-            }
-
             if (_raidMode == BlackoutMode.MidRaidEvent)
             {
                 if (!_emissionPreparationStarted)
